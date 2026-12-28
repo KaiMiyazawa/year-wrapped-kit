@@ -1,0 +1,77 @@
+# year-wrapped-kit
+
+自分の1年を、Spotify の年末まとめのような縦動画にする道具一式です。
+各サービスから**自分のデータ**を書き出し、AI に数えさせ、1枚ずつ絵にして、mp4 に書き出します。
+
+![見本](docs/demo.gif)
+
+数字は全部、見本の架空の値です。
+
+![見本の8枚](docs/cards.jpg)
+
+## いちばん早い始め方
+
+要る物: [Claude Code](https://code.claude.com/docs) などの、手元のファイルを読み書きできる AI、Node.js 20 以上、Python 3.9 以上、ffmpeg。
+
+```sh
+git clone https://github.com/KaiMiyazawa/year-wrapped-kit
+cd year-wrapped-kit
+npm install && npx playwright install chromium
+```
+
+このフォルダで AI を起動して、これを貼ります。
+
+```text
+私の1年のまとめ動画を作りたい。AGENTS.md を読んで、prompts/ の 1 から順に進めて。
+まず、私が使っているサービスを聞いて、時間のかかるデータの申請から案内して。
+```
+
+**データの申請は早めに。** 届くまで数日から1か月かかるものがあります（[どこから何が取れるか](docs/data-sources.md)）。
+
+## 流れ
+
+| 段 | すること | 使うもの |
+| --- | --- | --- |
+| 1 | データを集める | [prompts/1-collect.md](prompts/1-collect.md)・[docs/data-sources.md](docs/data-sources.md) |
+| 2 | 数えて、使う数字を選ぶ | [prompts/2-pick.md](prompts/2-pick.md)・`scripts/count_*.py` |
+| 3 | カードを作る | [prompts/3-build.md](prompts/3-build.md)・`cards/`・`data.js` |
+| 4 | 別の AI に見てもらい、直す | [prompts/4-review.md](prompts/4-review.md) |
+| 5 | 公開してよいか確かめて、書き出す | [prompts/5-publish.md](prompts/5-publish.md) |
+
+## AI なしで、見本の数字だけ替える
+
+`data.js` を書き換えて、書き出します。
+
+```sh
+node render.mjs sheet          # 時刻ごとの静止画を out/sheet/ に作る
+node render.mjs video          # 1枚ずつ mp4 にする（out/cards/）
+node render.mjs join           # 全部つないだ all.mp4 と、59秒以内に分けた story-N.mp4
+node render.mjs player         # 1枚ずつ見返すページ
+python3 -m http.server 8000 --bind 127.0.0.1 --directory out   # http://127.0.0.1:8000/player.html
+```
+
+1080×1920、30fps、音なし。音楽は投稿するときにアプリで付けます。
+
+## 見せ方の考え
+
+**数字を、本物の数だけの物で見せる。** 注文が87回なら、段ボールを87個描く。棒グラフにする前に「その数は、何がいくつあることか」を考えます。
+題材ごとに絵の世界（木版、ドット絵、3D、計器）を変えると、枚数が増えても飽きません。
+
+## 気をつけること
+
+- **扱うのは、自分のアカウントの自分のデータだけ。** 公式の書き出しか、自分の画面に出ている履歴を使います。他人のデータは集めません。
+- **データは `my-data/` に置く。** Git には入りません。ただし AI に読ませた内容は、その AI のサービスへ送られます。DM・住所・位置情報などは、`scripts/` で手元で数え、結果の数だけを渡すのが安全です。
+- 投稿する前に、家族・勤め先・住んでいる場所が分かる数字がないか見直します（[手順](prompts/5-publish.md)）。
+- サービスのロゴ、作品の絵、キャラクターは描かず、名前の文字だけにします。
+
+## 動作の確認
+
+macOS で確かめました。Windows・Linux は未確認です。書体（Google Fonts）と three.js を読み込むので、書き出すときはネット接続が要ります。
+
+## ライセンス
+
+コードと文章は [MIT](LICENSE)。各サービスとは関係のない、個人の制作物です。
+
+---
+
+**English:** A kit for turning your own exported data into a "year in review" vertical video. Request your data, count it locally, let an AI coding agent design one card per number, and render to mp4. All sample numbers are fictional. Docs are in Japanese; your agent can translate them.

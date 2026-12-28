@@ -1,0 +1,10 @@
+[
+  { "id": "orders", "name": "通販で注文した回数" },
+  { "id": "episodes", "name": "Netflix の話数" },
+  { "id": "goals", "name": "やりたいことリスト" },
+  { "id": "commits", "name": "GitHub のコミット" },
+  { "id": "hours", "name": "1年の時間の使いみち" },
+  { "id": "receipt", "name": "AI のレシート" },
+  { "id": "walk", "name": "ひと月に歩いた距離" },
+  { "id": "zero", "name": "1つもできなかったこと" }
+]

@@ -1,0 +1,90 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>再生した話数</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=DotGothic16&display=block" rel="stylesheet"><link rel="stylesheet" href="../core.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<!-- 夜の団地。灯る窓1つ = 再生した1話、1棟 = 1か月。棟の窓の数 = その月の話数。
+     最後に、いちばん観た月の棟だけ明るく残り、屋上の看板にその話数が出る。話数が多いと窓を小さくして、全部の棟を収める -->
+<style>
+body{background:#0c1a33;color:#fff3cf}
+canvas{position:absolute;inset:0;width:1080px;height:1920px;image-rendering:pixelated}
+.d{font-family:"DotGothic16";font-weight:400}
+</style>
+<canvas id="c" width="216" height="384"></canvas>
+<div class="say t d" style="top:216px;font-size:68px" id="ti"></div>
+<div class="say d" style="top:414px;left:884px;font-size:104px;line-height:1" id="wa">話</div>
+<div class="say p" style="top:1470px;color:#ffd76e;white-space:nowrap" id="f0"></div>
+<div class="d" style="position:absolute;font-size:76px;line-height:84px;color:#2a1604;white-space:nowrap" id="sg"></div>
+<div class="say p" style="top:1470px" id="f1"></div>
+<div class="say p" style="top:1542px" id="f2"></div>
+<script type="module">
+import { card, seg, rng, $, clamp, lin, comma, sum, need, fit } from '../core.js';
+import { DATA } from '../data.js';
+const E = DATA.episodes, NF = E.months, TOTAL = sum(NF), MAX = Math.max(...NF), TOP = NF.indexOf(MAX), W = 58, F = 46, X = [17, 78, 139]; need('episodes.months の個数', NF.length, 1, 12); need('episodes.months の合計', TOTAL, 1, 4000);
+/* 窓の大きさ [間隔, 窓] を大きい方から試し、3列とも縦に収まるものを使う */
+const COL = [0, 1, 2].map(c => NF.map((_, m) => m).filter(m => m % 3 === c)), TOPY = 108, BOTY = 289, GAP = 7, tall = (n, p) => Math.ceil(n / Math.floor((F - 2) / p)) * p + 2;
+const room = p => Math.min(...COL.map(c => BOTY - TOPY - sum(c.map(m => tall(NF[m], p))) - Math.max(0, c.length - 1) * GAP)), PQ = [[8, 5], [6, 4], [5, 3], [4, 2], [3, 2], [2, 1]].find(([p]) => room(p) >= 0);
+if (!PQ) throw new Error('data.js の episodes.months が多すぎて、棟が収まらない（1・4・7・10月など、縦に並ぶ4か月の合計を 1,600 くらいまでにする）');
+const [P, Q] = PQ, COLS = Math.floor((F - 2) / P), OX = Math.floor((F - COLS * P + P - Q) / 2), BASE = [];
+for (const c of COL) { const free = (BOTY - TOPY - sum(c.map(m => tall(NF[m], P))) - Math.max(0, c.length - 1) * GAP) / c.length; let y = BOTY; for (const m of [...c].reverse()) { BASE[m] = Math.round(y); y -= tall(NF[m], P) + GAP + free; } }
+$('#ti').textContent = E.title; $('#f0').textContent = E.legend; $('#sg').textContent = `${comma(MAX)}話`; $('#f1').textContent = [E.works && `${comma(E.works)}作品`, E.days && `${comma(E.days)}日`].filter(Boolean).join('・') + (E.works || E.days ? '。' : ''); $('#f2').textContent = `${TOP + 1}月がいちばん観ていた（${comma(MAX)}話）。`;
+await Promise.all([document.fonts.load('400 68px DotGothic16', E.title + '話0123456789,'), document.fonts.load('900 46px "Zen Kaku Gothic New"', E.legend + $('#f1').textContent + $('#f2').textContent)]); for (const s of ['#ti', '#f0', '#f1', '#f2']) { $(s).style.whiteSpace = 'nowrap'; fit($(s), 912); }
+const g = $('#c').getContext('2d'), R = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, w, h); };
+const DIG = { 0:'01110 11011 11011 11011 11011 11011 01110',1:'00110 01110 00110 00110 00110 00110 01111',2:'01110 11011 00011 00110 01100 11000 11111',3:'11110 00011 00011 01110 00011 00011 11110',4:'00110 01110 11010 11010 11111 00010 00010',5:'11111 11000 11110 00011 00011 11011 01110',6:'01110 11000 11000 11110 11011 11011 01110',7:'11111 00011 00011 00110 00110 01100 01100',8:'01110 11011 11011 01110 11011 11011 01110',9:'01110 11011 11011 01111 00011 00011 01110' };
+const digit = (n, x, y, s, c) => DIG[n].split(' ').forEach((r, j) => [...r].forEach((b, i) => b === '1' && R(c, x + i * s, y + j * s, s, s)));
+// 窓の一覧。i 番目の窓が灯る時刻: 1月から12月へ、話数に比例した速さで
+const rnd = rng(26), WIN = []; let k = 0;
+const B = NF.map((n, m) => { const fl = Math.ceil(n / COLS), h = fl * P + 2, x = X[m % 3], b = BASE[m], order = [...Array(n).keys()].map(i => [rnd(), i]).sort((a, b) => a[0] - b[0]);
+  const wins = order.map(([, i]) => { const w = { x: x + OX + (i % COLS) * P, y: b - 1 - P - Math.floor(i / COLS) * P, at: .3 + 2.5 * (k++ / TOTAL), c: rnd(), ph: rnd() * 6.28 }; WIN.push(w); return w; });
+  return { m, n, fl, h, x, b, wins, top: n % COLS || COLS }; });
+const stars = [...Array(70)].map(() => [rnd() * 216, rnd() * 122, rnd()]).filter(([x, y]) => y < 40);
+const trees = [...Array(260)].map(() => [rnd() * 216, 128 + rnd() * 160, rnd()]).filter(([x, y]) => !B.some(b => x > b.x - 6 && x < b.x + W + 6 && y > b.b - b.h - 1 && y < b.b + 7));
+const WARM = ['#ffd257', '#ffdf86', '#ffc23d', '#fff0bd', '#ffb347'];
+function scene(t) {
+  ['#0a1630','#0c1b39','#0f2143','#13294d','#183257','#1f3d62','#294a6b'].forEach((c, i) => { R(c, 0, i * 24, 216, 24); if (i) for (let x = 0; x < 216; x++) if ((x + i) % 2) R(c, x, i * 24 - 1); else if (x % 4 === 0) R(c, x, i * 24 - 3); });
+  R(('#294a6b'), 0, 168, 216, 220);
+  stars.forEach(([x, y, r]) => R(r > .8 ? '#e9f0ff' : '#6d86ad', x, y));
+  // 丘の段。奥から手前へ
+  for (let x = 0; x < 216; x++) R('#1a3247', x, 138 + Math.round(5 * Math.sin(x / 31) + 3 * Math.sin(x / 11)), 1, 250);
+  for (let x = 0; x < 216; x++) R('#142a3b', x, 172 + Math.round(4 * Math.sin(x / 23 + 2)), 1, 220);
+  for (let x = 0; x < 216; x++) R('#10222f', x, 222 + Math.round(3 * Math.sin(x / 27 + 1)), 1, 180);
+  const items = [...B.map(b => ({ y: b.b, f: () => block(b, t) })), ...trees.map(q => ({ y: q[1] + 2, f: () => tree(...q) }))].sort((a, b) => a.y - b.y); items.forEach(i => i.f());
+  // 見せ場: ほかの棟を落とし、いちばん観た月の棟に光の縁と看板
+  const q = Math.floor(seg(t, TH, TH + .45, lin) * 5) / 5; if (q > 0) { for (let y = 104; y < 292; y++) { g.fillStyle = `rgba(7,16,32,${.62 * q * Math.min(1, Math.floor((y - 100) / 4) / 5)})`; g.fillRect(0, y, 216, 1); } const b = B[TOP]; glow(b, t, q); block(b, t); if (t > TH + .3) { const [x, y] = SIGN, s = x > b.x ? x - 2 : x + SW; R('#5d6f86', s, y + 3, 3, 1); R('#5d6f86', s, y + 15, 3, 1); R('#fff6d0', x, y - 1, SW + 2, 20); R(t < TH + .4 ? '#ffffff' : '#ffc93f', x + 1, y, SW, 18); } }
+  R('#0b1720', 0, 291, 216, 95); R('#22394a', 0, 291, 216, 1);
+  // 手前の道と、公園の植え込み
+  for (let x = 0; x < 216; x++) { const h = 6 + Math.round(3 * Math.sin(x / 9) + 2 * Math.sin(x / 4.1 + 1)); R('#142c31', x, 338 - h, 1, 60); R('#1f4541', x, 338 - h, 1, 1); if ((x * 7) % 5 === 0) R('#1f4541', x, 342 - h + (x * 13) % 9, 2, 1); }
+  R('#1a2a3a', 0, 350, 216, 34); R('#31465a', 0, 350, 216, 1); for (let x = 4; x < 216; x += 18) R('#8fa0b0', x, 366, 9, 1);
+  car(t, .7, 1.9, 1); car(t, 4.3, 5.9, -1);
+  [28, 108, 188].forEach((x, i) => { if (t > .15 + i * .2) for (let j = 0; j < 19; j++) for (let k = -Math.floor(j * .55) - 2; k <= Math.floor(j * .55) + 2; k++) if ((k + j) % 2 === 0) R('rgba(255,224,140,.28)', x + 6 + k, 332 + j); R('#5b7084', x, 330, 1, 21); R('#5b7084', x, 330, 6, 1); R('#fff0bd', x + 4, 331, 4, 1); R('#31505a', x - 1, 351, 14, 1); R('#3d5f66', x + 2, 352, 9, 1); });
+}
+/* 看板は棟の右。右端の列だけ左に出す */
+const TH = 3.15, SW = Math.ceil((comma(MAX).length * 38 + 76) / 5) + 1, SIGN = [B[TOP].x > 100 ? B[TOP].x - SW - 3 : B[TOP].x + W + 3, Math.max(110, B[TOP].b - B[TOP].h - 3)]; $('#sg').style.left = (SIGN[0] + 2) * 5 + 'px'; $('#sg').style.top = SIGN[1] * 5 + 'px';
+const glow = (b, t, q) => { for (let d = 9; d > 0; d--) for (let y = b.b - b.h - d; y < b.b + 1; y++) for (const x of [b.x - d, b.x + W - 1 + d]) if ((x + y) % 2 === 0) R(`rgba(255,196,80,${q * .5 * (1 - d / 10)})`, x, y); for (let d = 1; d < 9; d++) for (let x = b.x - d; x < b.x + W + d; x++) if ((x + d) % 2 === 0) R(`rgba(255,196,80,${q * .5 * (1 - d / 10)})`, x, b.b - b.h - d); };
+// 手前の道を通る車。前を照らす
+const car = (t, a, b, s) => { const p = (t - a) / (b - a); if (p <= 0 || p >= 1) return; const x = Math.round(s > 0 ? -40 + p * 300 : 250 - p * 300), y = s > 0 ? 370 : 355, c = s > 0 ? '#c8503a' : '#d8dfe6', f = (u, v, w, h, k) => R(k, s > 0 ? x + u : x + 24 - u - w, y + v, w, h);
+  for (let i = 0; i < 26; i++) for (let j = -Math.floor(i / 5); j <= Math.floor(i / 5) + 1; j++) if ((i + j) % 2 === 0) f(25 + i, 6 + j, 1, 1, `rgba(255,236,170,${.6 * (1 - i / 26)})`);
+  f(0, 4, 24, 5, c); f(5, 0, 12, 4, c); f(6, 1, 4, 3, '#1a2638'); f(11, 1, 5, 3, '#1a2638'); f(23, 5, 1, 2, '#fff3c4'); f(0, 5, 1, 2, '#ff5a3c'); f(3, 8, 4, 3, '#0a1018'); f(17, 8, 4, 3, '#0a1018'); };
+const tree = (x, y, r) => { const s = r > .5 ? 4 : 3; R('#0d1f27', x, y - 1, 1, 3); R('#1c3f3c', x - s + 1, y - s - 1, s * 2 - 1, s); R('#28534a', x - s + 2, y - s - 2, s, 2); };
+function block({ m, h, x, b, wins, top, fl, n }, t) {
+  const th = h - (top < COLS ? P : 0), gh = Math.max(th, 11), tw = Math.min(F, top * P + OX), wall = '#47586f', side = '#2c3a50', cap = '#7d8ea3';
+  // 段の地面
+  R('#0f2129', x - 3, b, W + 6, 3); R('#22394a', x - 3, b, W + 6, 1);
+  // 妻壁（棟番号 = 月）
+  R(side, x + F, b - gh, W - F, gh); R('#3f5069', x + F, b - gh, W - F, 1);
+  R(wall, x, b - th, F, th); R(cap, x, b - th, F, 1);
+  if (top < COLS) { R(wall, x, b - h, tw, P); R(cap, x, b - h, tw, 1); if (tw < F - 1) R(side, x + tw, b - h, 2, P); }
+  // 屋上の水槽とアンテナ
+  if (tw < F - 11 && th > 8) { R('#5d6f86', x + F - 10, b - th - 4, 6, 4); R(cap, x + F - 10, b - th - 4, 6, 1); } R(cap, x + F + 6, b - gh - 5, 1, 5); R(cap, x + F + 4, b - gh - 5, 5, 1);
+  const s = String(m + 1), nx = s.length > 1 ? 0 : 3; [...s].forEach((c, i) => digit(c, x + F + 1 + nx + i * 5 + (s.length > 1 && i ? 0 : 0), b - gh + 2, 1, '#f2ead2'));
+  for (const w of wins) {
+    const on = t >= w.at, fl = on && t < w.at + .09; if (P > 2) R('#33425a', w.x - 1, w.y + Q, Q + 2, 1);
+    let c = '#1a2638'; if (on) { const q = Math.sin(t * 5 + w.ph) > .93 ? 1 : 0; c = fl ? '#ffffff' : WARM[(Math.floor(w.c * 5) + q) % 5]; }
+    R(c, w.x, w.y, Q, Q);
+  }
+}
+card(6.5, t => {
+  scene(t);
+  const on = WIN.filter(w => t >= w.at).length, s = comma(on); let x = 172;
+  [...s].reverse().forEach(c => { if (c === ',') { x -= 9; R('#ffd257', x + 2, 101, 5, 5); R('#ffd257', x + 2, 106, 3, 3); x -= 3; } else { x -= 30; digit(c, x, 63, 6, '#ffd257'); x -= 6; } });
+  $('#f0').style.opacity = t < TH ? 1 : 0; $('#f1').style.opacity = $('#f2').style.opacity = t >= TH ? 1 : 0; $('#sg').style.opacity = t > TH + .3 ? 1 : 0;
+});
+</script></html>

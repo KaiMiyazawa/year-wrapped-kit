@@ -1,0 +1,15 @@
+{
+  "name": "year-wrapped-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sheet": "node render.mjs sheet",
+    "video": "node render.mjs video",
+    "player": "node render.mjs player",
+    "join": "node render.mjs join"
+  },
+  "dependencies": {
+    "playwright": "^1.66.1"
+  }
+}

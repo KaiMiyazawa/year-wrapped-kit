@@ -1,0 +1,5 @@
+node_modules/
+out/
+my-data/
+.env
+.DS_Store

@@ -1,0 +1,80 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>やりたいことリスト</title>
+<link href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@800&family=Zen+Kaku+Gothic+New:wght@700;900&display=block" rel="stylesheet"><link rel="stylesheet" href="../core.css">
+<style>body{background:#d9a520;color:#2a0806}canvas{position:absolute;inset:0}.t,.n{font-family:"Kaisei Tokumin";font-weight:800}</style>
+<canvas id="c"></canvas>
+<div class="say t" style="top:222px;font-size:66px;white-space:nowrap" id="ti"></div>
+<div class="say n" style="top:312px;font-size:230px;display:flex;align-items:baseline;gap:22px"><span id="n">0</span><span style="font-size:96px" id="all"></span></div>
+<div class="say p" id="p" style="top:1518px;color:#ffe9b0;line-height:1.34;font-size:44px;white-space:nowrap"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<script type="module">
+import { card, seg, rng, gl, clamp, mix, $, inout, out, back, rise, need, fit, comma } from '../core.js';
+import { DATA } from '../data.js';
+import { studio } from '../kit.js';
+const { T, r } = await gl($('#c'));
+const G = DATA.goals, N = need('goals.total', G.total, 1, 400), DONE = need('goals.done', G.done, 0, N);
+$('#ti').textContent = G.title + comma(N); $('#all').textContent = '/ ' + comma(N); $('#p').innerHTML = G.lines.join('<br>'); await Promise.all([document.fonts.load('800 66px "Kaisei Tokumin"', $('#ti').textContent + '/ 0123456789'), document.fonts.load('900 44px "Zen Kaku Gothic New"', G.lines.join(''))]); fit($('#ti'), 912); fit($('#p'), 912);
+/* 並べ方: 横 c 列で、壇の枠（横10・縦10の升）に収まるいちばん大きい縮尺 Z を選ぶ。最後の段が欠けすぎる並びは避ける */
+let COLS = 1, Z = 0; { let best = -1; for (let c = 1; c <= 20; c++) { const w = Math.ceil(N / c), z = Math.min(2.2, 10 / c, 10 / w), v = z - .35 * (w * c - N) / c - .01 * Math.max(0, w - c * 1.25); if (v > best + 1e-9) { best = v; COLS = c; Z = z; } } } const ROWS = Math.ceil(N / COLS), rowN = k => Math.min(COLS, N - k * COLS);
+const scene = new T.Scene(), rn = rng(9);
+studio({ T, renderer: r, scene, own: x => x }, { boards: [[4, 9, [-6, 4, 4], '#fff1d8', 7], [6, 4, [0, 8, 3], '#ffffff', 4], [3, 8, [7, 2, 3], '#ffcf80', 2.5]], dark: '#6a4a20', floor: '#5a1512' }); scene.environmentIntensity = .75;
+const key = new T.DirectionalLight('#fff0d6', 2.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3; key.shadow.normalBias = .02; Object.assign(key.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 50 }); key.position.set(-6, 15, 12); key.target.position.set(0, 4, -3); scene.add(key, key.target);
+/* 金屏風: 箔を四角くつないだ地 */
+const cvs = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+/* 1曲ずつ、正方形の箔を4列に貼り、折れ目へ向けて陰を付ける */
+const PWD = 3.1, PH = 24.8, panel = s => cvs(512, 4096, (g, w, h) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 4; x++) { const v = rn(); g.fillStyle = `rgb(${234 + v * 14},${180 + v * 18},${58 + v * 26})`; g.fillRect(x * 128, y * 128, 128, 128); g.fillStyle = 'rgba(255,238,170,.75)'; g.fillRect(x * 128, y * 128, 5, 128); g.fillRect(x * 128, y * 128, 128, 5); g.fillStyle = 'rgba(150,92,10,.22)'; g.fillRect(x * 128 + 5, y * 128, 2, 128); g.fillRect(x * 128, y * 128 + 5, 128, 2); for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(255,244,190,${rn() * .3})`; g.fillRect(x * 128 + rn() * 120, y * 128 + rn() * 120, 3 + rn() * 14, 2 + rn() * 5); } } const a = g.createLinearGradient(s > 0 ? 0 : w, 0, s > 0 ? w : 0, 0); a.addColorStop(0, 'rgba(110,58,4,.42)'); a.addColorStop(.28, 'rgba(130,70,6,.12)'); a.addColorStop(.7, 'rgba(255,240,170,.10)'); a.addColorStop(1, 'rgba(255,246,190,.34)'); g.fillStyle = a; g.fillRect(0, 0, w, h); });
+const PN = [panel(1), panel(-1)]; for (let i = 0; i < 8; i++) { const p = new T.Mesh(new T.PlaneGeometry(PWD, PH), new T.MeshBasicMaterial({ map: PN[i % 2], toneMapped: false })); p.position.set((i - 3.5) * 3.02, 12, -8.3); p.rotation.y = (i % 2 ? -1 : 1) * .22; scene.add(p); }
+/* 雛壇。升の大きさは全部 Z 倍 */
+const DX = .9 * Z, DY = .84 * Z, DZ = .62 * Z, felt = new T.MeshStandardMaterial({ color: '#7a0d12', roughness: 1 }), edge = new T.MeshStandardMaterial({ color: '#e0a92e', metalness: .5, roughness: .35 });
+for (let k = 0; k < ROWS; k++) { const y = k * DY, z = -k * DZ; const b = new T.Mesh(new T.BoxGeometry(14, DY, DZ + .4 * Z), felt); b.position.set(0, y - DY / 2, z - .1 * Z); b.receiveShadow = true; b.castShadow = true; scene.add(b); const e = new T.Mesh(new T.BoxGeometry(14, .035, .02), edge); e.position.set(0, y - .02, z + .41 * Z + .005); scene.add(e); }
+const cloth = cvs(2048, 512, (g, w, h) => { g.fillStyle = '#7a0d12'; g.fillRect(0, 0, w, h); g.fillStyle = '#e3ae34'; g.fillRect(0, 300, w, 14); g.fillRect(0, 424, w, 20); g.fillStyle = '#5c070c'; g.fillRect(0, 314, w, 110); g.fillStyle = '#e3ae34'; for (let i = 0; i < 32; i++) { const x = i * 64; g.beginPath(); g.moveTo(x + 4, 418); g.lineTo(x + 32, 322); g.lineTo(x + 60, 418); g.fill(); } for (let x = 0; x < w; x += 8) { g.fillStyle = x % 24 ? '#d79a26' : '#f3c654'; g.fillRect(x, 444, 6, 68); } });
+const front = new T.Mesh(new T.PlaneGeometry(12, 3), new T.MeshStandardMaterial({ map: cloth, roughness: 1 })); front.position.set(0, -1.52, .41 * Z - .005); scene.add(front);
+const plank = cvs(1024, 1024, (g, w, h) => { g.fillStyle = '#3a1d10'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(${90 + rn() * 40},${46 + rn() * 20},20,.35)`; g.fillRect(i * 128, 0, 124, h); g.fillStyle = '#1a0b06'; g.fillRect(i * 128 + 124, 0, 4, h); } }); const flo = new T.Mesh(new T.PlaneGeometry(14, 14), new T.MeshStandardMaterial({ map: plank, roughness: .7 })); flo.rotation.x = -Math.PI / 2; flo.position.set(0, -3.02, 7); flo.receiveShadow = true; scene.add(flo);
+/* だるま: 回転体に、顔と金の模様を貼る（正面 = +z） */
+const pts = [[0, 0], [.26, .0], [.36, .06], [.42, .2], [.435, .34], [.40, .50], [.34, .64], [.25, .75], [.13, .815], [0, .83]], curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], 0)));
+const body = new T.LatheGeometry(curve.getPoints(40).map(p => new T.Vector2(Math.max(0, p.x), p.y)), 48, Math.PI);   // つなぎ目を裏に
+function face(g, w, h, eyes) {
+  g.fillStyle = '#d0181a'; g.fillRect(0, 0, w, h); const X = w / 2;
+  g.fillStyle = '#f3cf9c'; g.beginPath(); g.ellipse(X, h * .345, 184, 134, 0, 0, 7); g.fill();
+  g.strokeStyle = '#1a1010'; g.lineCap = 'round'; for (const s of [-1, 1]) { g.lineWidth = 24; g.beginPath(); g.moveTo(X + s * 26, h * .205); g.quadraticCurveTo(X + s * 84, h * .125, X + s * 150, h * .215); g.stroke(); 
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(X + s * 78, h * .335, 66, 0, 7); g.fill(); g.lineWidth = 7; g.stroke(); const e = eyes[s < 0 ? 0 : 1]; if (e > 0) { g.fillStyle = '#140c0c'; g.beginPath(); g.ellipse(X + s * 78, h * .335, 47 * e, 47 * e, 0, 0, 7); g.fill(); } }
+  g.strokeStyle = '#a8231c'; g.lineWidth = 13; g.beginPath(); g.moveTo(X - 26, h * .52); g.lineTo(X + 26, h * .52); g.stroke();
+  g.strokeStyle = '#ffc93d'; g.lineWidth = 15; for (const s of [-1, 1]) for (const k of [0, 1]) { g.beginPath(); g.moveTo(X + s * (60 + k * 58), h * .62 + k * -10); g.quadraticCurveTo(X + s * (170 + k * 50), h * .72, X + s * (112 + k * 55), h * .9); g.stroke(); }
+  g.beginPath(); g.ellipse(X, h * .73, 40, 48, 0, 0, 7); g.stroke();
+}
+const mats = [0, 1].map(d => new T.MeshPhysicalMaterial({ map: cvs(1024, 512, (g, w, h) => face(g, w, h, [d, d])), roughness: .72, clearcoat: .12, clearcoatRoughness: .4 }));
+/* 未達成の方: 体は暗く、白目だけは真っ白に光らせる */
+{ const m = mats[0]; m.emissive = new T.Color('#ffffff'); m.emissiveIntensity = 1; m.emissiveMap = cvs(1024, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w / 2 + s * 78, h * .335, 61, 0, 7); g.fill(); } }); }
+/* 最初の1体は大きく映るので、黒目をその場で描く */
+const hc = document.createElement('canvas'); hc.width = 2048; hc.height = 1024; const hg = hc.getContext('2d'), ht = new T.CanvasTexture(hc); ht.colorSpace = T.SRGBColorSpace; ht.anisotropy = 8; const hero = new T.Mesh(new T.LatheGeometry(curve.getPoints(80).map(p => new T.Vector2(Math.max(0, p.x), p.y)), 96, Math.PI), new T.MeshPhysicalMaterial({ map: ht, roughness: .6, clearcoat: .2, clearcoatRoughness: .4 })); hero.castShadow = hero.receiveShadow = true; scene.add(hero);
+const EYE = [-1, 1].map(s => { const p = curve.getPoint(1 - .335), a = s * 78 / 1024 * Math.PI * 2; return new T.Vector3(p.x * Math.sin(a), p.y, p.x * Math.cos(a)); });
+/* 筆 */
+const brush = new T.Group(); { const M = (c, r = .6) => new T.MeshStandardMaterial({ color: c, roughness: r }), add = (geo, m, y) => { const q = new T.Mesh(geo, m); q.position.y = y; q.castShadow = true; brush.add(q); }; add(new T.CylinderGeometry(.052, .004, .2, 24), M('#120c0c'), .1); add(new T.CylinderGeometry(.056, .052, .07, 24), M('#e9dcc2'), .235); add(new T.CylinderGeometry(.05, .05, 1.7, 24), M('#c79a55', .45), 1.12); brush.rotation.set(.9, 0, -1.0); scene.add(brush); }
+const cast = [0, 1].map(d => { const m = new T.InstancedMesh(body, mats[d], N); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; });
+/* 目が入った だるまは金の座布団に乗る */
+for (let i = 0; i < N; i++) { cast[0].setColorAt(i, new T.Color('#a08a8a')); cast[1].setColorAt(i, new T.Color('#ffffff')); }
+const cush = new T.InstancedMesh(new T.CylinderGeometry(.46, .48, .1, 40), new T.MeshStandardMaterial({ color: '#ffc233', metalness: .35, roughness: .35 }), N); cush.frustumCulled = false; cush.receiveShadow = true; scene.add(cush);
+/* 金箔: 最後の1個で舞う */
+const FL = 320, leaf = new T.InstancedMesh(new T.PlaneGeometry(.24, .24), new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false }), FL), lc = [new T.Color('#e79a12'), new T.Color('#ffd34d'), new T.Color('#fffbe0')], LC = new T.Color(); leaf.frustumCulled = false; scene.add(leaf);
+const L = Array.from({ length: FL }, () => ({ x: (rn() - .5) * 13, h: 1 + rn() * 7.5, z: .8 + rn() * 3, s: rn() * 6.3, v: 1 + rn() * .8, r: 1 + rn() * 3 }));
+const cam = new T.PerspectiveCamera(24, 1080 / 1920, .1, 100), M0 = new T.Matrix4().makeScale(0, 0, 0), m = new T.Matrix4(), q = new T.Quaternion(), E = new T.Euler(), v = new T.Vector3(), sc = new T.Vector3();
+/* k 個目に目が入る時刻。だんだん速く、最後の1個だけ間を置く */
+const at = k => k === 0 ? .98 : k === DONE - 1 ? 3.6 : 1.35 + 1.75 * Math.pow((k - 1) / Math.max(1, DONE - 3), .8), BOOM = DONE ? 3.6 : 99;
+let was = ''; const HX = -(rowN(0) - 1) / 2 * DX, HY = (ROWS - 1) * DY, HZ = -(ROWS - 1) * DZ;
+function draw(t) {
+  /* 筆が降りて右目、左目の順に入る */
+  const e1 = DONE ? seg(t, .3, .44) : 0, e0 = DONE ? seg(t, .72, .86) : 0, key2 = e0.toFixed(3) + e1.toFixed(3); if (key2 !== was) { was = key2; hg.setTransform(2, 0, 0, 2, 0, 0); face(hg, 1024, 512, [e0, e1]); ht.needsUpdate = true; }
+  { const a = seg(t, .5, .68, inout), away = seg(t, .9, 1.25, inout), li = (t < .3 ? .16 * (1 - seg(t, .12, .3, inout)) : t < .48 ? 0 : t < .72 ? .2 * Math.sin(Math.PI * clamp((t - .48) / .24)) : 0) + away * 3; brush.scale.setScalar(Z); brush.position.set(HX + (mix(EYE[1].x, EYE[0].x, a) + li * .5) * Z, HY + (EYE[0].y + li * .6) * Z, HZ + (EYE[0].z + li * .8) * Z); brush.visible = DONE > 0 && away < 1; }
+  let n = 0; for (let i = 0; i < N; i++) { const row = ROWS - 1 - Math.floor(i / COLS), col = i % COLS, x = (col - (rowN(ROWS - 1 - row) - 1) / 2) * DX, far = Math.abs(x) / .9, y = row * DY, z = -row * DZ, a = i < DONE ? t - at(i) : -1, on = a >= 0; if (on) n++;
+    const hop = clamp(a / .34), b = clamp((t - BOOM - .05 - far * .025 - (ROWS - 1 - row) * Z * .03) / .5), b2 = clamp((t - BOOM - .62 - far * .025) / .36);
+    const up = on ? (i ? .34 : .26) * Z * 4 * hop * (1 - hop) + (i < DONE ? (row === ROWS - 1 ? .3 : .6) * 4 * b * (1 - b) + .22 * 4 * b2 * (1 - b2) : 0) : 0, sq = on ? 1 - .16 * Math.sin(Math.PI * clamp((a - .34) / .16)) : 1, idle = on && t > 4.8 ? .06 * Math.sin((t - 4.8) * 3 + col * .6) * seg(t, 4.8, 5.4) : 0;
+    E.set(0, 0, idle); q.setFromEuler(E); m.compose(v.set(x, y + (on ? .1 * Z : 0) + up, z), q, sc.set(Z / Math.sqrt(sq), sq * Z, Z / Math.sqrt(sq))); if (i === 0) { hero.matrixAutoUpdate = false; hero.matrix.copy(m); for (const c of cast) c.setMatrixAt(0, M0); } else { cast[on ? 1 : 0].setMatrixAt(i, m); cast[on ? 0 : 1].setMatrixAt(i, M0); }
+    if (on) { const w = clamp(a / .12); m.makeScale(w * Z, Z, w * Z); m.setPosition(x, y + .05 * Z, z); } else m.copy(M0); cush.setMatrixAt(i, m); }
+  for (const c of [...cast, cush]) c.instanceMatrix.needsUpdate = true;
+  L.forEach((o, i) => { const u = t - BOOM - .05; if (u <= 0) m.makeScale(0, 0, 0); else { const p = 1 - Math.exp(-u * 4), y = .6 + o.h * p * 1.2 - o.v * Math.max(0, u - .3) * 1.3; E.set(o.s + u * o.r, o.s * 2 + u * o.r * 1.3, 0); q.setFromEuler(E); m.compose(v.set(o.x * (.35 + .65 * p) + .15 * Math.sin(u * 2 + o.s), y, o.z), q, sc.setScalar(clamp((y - .5) * 2.5) * (1 - seg(t, 4.7, 5.3, x => x)))); const f = Math.abs(Math.cos(o.s + u * o.r) * Math.cos(o.s * 2 + u * o.r * 1.3)); LC.copy(lc[0]).lerp(lc[1], Math.min(1, f * 1.8)); if (f > .8) LC.lerp(lc[2], (f - .8) * 5); leaf.setColorAt(i, LC); } leaf.setMatrixAt(i, m); }); leaf.instanceMatrix.needsUpdate = true; if (leaf.instanceColor) leaf.instanceColor.needsUpdate = true;
+  const k = seg(t, .95, 2.2, inout), j = t > BOOM ? Math.exp(-(t - BOOM) * 7) * Math.sin((t - BOOM) * 48) * .07 : 0, idle = Math.max(0, t - 2.2) * .05;
+  /* 1体目の画面での位置（右から左上へ）と縮尺を直に決め、カメラはそこから逆算する。途中で字に重ならない */
+  const F0 = 960 / Math.tan(12 * Math.PI / 180), s0 = F0 / 5.9, s1 = F0 / (40.6 + 2), zm = s0 / Z * (s1 * Z / s0) ** k, d = F0 / zm - idle, tx = HX - mix(-.02 * s0, HX * s1, k) / zm, ty = HY - mix(-.66 * s0, (HY - 4.63) * s1, k ** 1.6) / zm, tz = mix(HZ, -2, k); cam.position.set(tx + mix(.1, 0, k), ty + mix(-.12, 4.65, k) + j, tz + d); v.set(tx, ty + j, tz); cam.lookAt(v); cam.updateMatrixWorld(); r.render(scene, cam);
+  const e = $('#n'); e.textContent = comma(n); const s = t > BOOM ? 1 + .13 * Math.exp(-(t - BOOM) * 6) : 1; e.style.transform = `scale(${s})`; e.style.transformOrigin = '0 90%'; rise($('#p'), t, 4.2, .4, 0);
+}
+card(7.5, draw);
+</script></html>

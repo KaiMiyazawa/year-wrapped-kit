@@ -1,0 +1,73 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>レシート</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=DotGothic16&display=block" rel="stylesheet"><link rel="stylesheet" href="../core.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<canvas id="c"></canvas>
+<script type="module">
+/* 感熱紙のレシートがプリンタから上へ出てくる。曲がりは「出た長さ」から毎コマ積分で決める。最後に判子 */
+import { card, seg, rng, gl, clamp, mix, out, inout, inn, back, need, fitPx, $ } from '../core.js';
+import { DATA } from '../data.js';
+import { studio } from '../kit.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const DOT = '"DotGothic16"', GO = '"Zen Kaku Gothic New"';
+const Q = DATA.receipt, LIST = need('receipt.list.amount', Q.list.amount, 0, 9999999), PAID = need('receipt.paid.amount', Q.paid.amount, 0, 9999999), money = v => (v < 0 ? '−' : '') + Q.currency + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: Q.decimals, maximumFractionDigits: Q.decimals }); need('receipt.more の行数', Q.more.length, 0, 3);
+/* 判子の倍率。10倍までは小数1桁。得をしていないときは文字だけ、0円なら「無料」 */
+const RATE = PAID ? LIST / PAID : LIST ? Infinity : 1, BIG = RATE === Infinity ? '無料' : RATE < 1.05 ? '' : (RATE < 10 ? RATE.toFixed(1).replace(/\.0$/, '') : Math.round(RATE).toLocaleString('en-US')), WORD = BIG ? Q.stamp : Q.plain;
+await Promise.all([document.fonts.load(`400 40px ${DOT}`, '0123456789,.−' + Q.title + Q.sub + Q.period + Q.currency + Q.list.name + Q.discount + Q.paid.name + Q.more.flat().join('') + Q.thanks), document.fonts.load(`900 200px ${GO}`, '約倍' + BIG + WORD)]);
+const { T, r } = await gl($('#c')); const scene = new T.Scene(); scene.background = new T.Color('#5a22bd');
+studio({ T, renderer: r, scene, own: x => x }, { dark: '#4b4458', floor: '#7a6f8c', boards: [[8, 5, [0, 7, 3], '#fff', 2.4], [1.4, 9, [-6, 2, 4], '#fff4e2', 6], [3, 8, [7, 2, 3], '#eaf4ff', 2]] });
+// 1 単位 = 紙の 100px。紙の長さは、下に足す行の数で変わる
+const PW = 912, MORE = Q.more.length * 66 + (Q.more.length ? 0 : -30), PH = 1292 + MORE, R = rng(3), D = 42, cam = new T.PerspectiveCamera(2 * Math.atan(9.6 / D) * 180 / Math.PI, 1080 / 1920, 1, 200);
+const std = o => new T.MeshStandardMaterial(o), add = (g, m, x = 0, y = 0, z = 0, p = scene) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+const S = 2; const print = stamp => { const c = document.createElement('canvas'); c.width = PW * S; c.height = PH * S; const g = c.getContext('2d'); g.scale(S, S); g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, PW, PH);
+  g.fillStyle = '#26262b'; g.textBaseline = 'alphabetic'; const L = 38, E = PW - 38, tx = (s, x, y, px, al = 'left') => { g.font = `400 ${px}px ${DOT}`; g.textAlign = al; const o = px / 30; g.letterSpacing = al === 'right' && /^[^\d\p{L}]/u.test(s) ? px * .035 + 'px' : '0px'; for (const [a, b] of [[-o, 0], [0, 0], [o, 0]]) g.fillText(s, x + a, y + b); }, dot = p => `400 ${p}px ${DOT}`, one = (s, x, y, px, max, al) => tx(s, x, y, fitPx(g, s, dot, px, max / 1.04), al), row = (a, b, y, p = 51, q = 54) => { const A = fitPx(g, a, dot, p, 1e4), wa = g.measureText(a).width; g.font = dot(q); const k = Math.min(1, (E - L - 34) / (wa + g.measureText(b).width * 1.06)); tx(a, L, y, p * k); tx(b, E, y, q * k, 'right'); }, rule = (y, dbl) => { for (let x = L; x < E; x += 16) { g.fillRect(x, y, dbl ? 16 : 9, 3); if (dbl) g.fillRect(x, y + 9, 16, 3); } };
+  one(Q.title, PW / 2, 182, 100, E - L, 'center'); one(Q.sub, PW / 2, 250, 52, E - L, 'center'); one(Q.period, PW / 2, 308, 48, E - L, 'center'); rule(338);
+  row(Q.list.name, money(LIST), 412); row(Q.discount, money(PAID - LIST), 482); rule(512, 1);
+  one(Q.paid.name, L, 624, 70, 300); one(money(PAID), E, 630, 124, 500, 'right'); rule(664, 1);
+  Q.more.forEach(([a, b], i) => row(a, b, 740 + i * 66)); if (Q.more.length) rule(704 + MORE); one(Q.thanks, PW / 2, 768 + MORE, 48, E - L, 'center');
+  // 感熱の横の筋（印字の薄れ）
+  g.globalCompositeOperation = 'lighten'; for (let y = 0; y < PH; y += 5) { g.fillStyle = `rgba(251,250,246,${.05 + R() * .14})`; g.fillRect(0, y, PW, 1); } g.globalCompositeOperation = 'source-over';
+  if (stamp) { const m = document.createElement('canvas'); m.width = m.height = 1000; const k = m.getContext('2d'); k.translate(500, 500); k.strokeStyle = k.fillStyle = '#d3121a'; k.lineWidth = 22; k.beginPath(); k.roundRect(-430, -230, 860, 460, 60); k.stroke(); k.lineWidth = 7; k.beginPath(); k.roundRect(-402, -202, 804, 404, 40); k.stroke();
+    const f = p => `900 ${p}px ${GO}`, mid = (s, px, max, x, y) => { k.textAlign = 'center'; k.font = f(fitPx(k, s, f, px, max)); k.fillText(s, x, y); }; if (BIG && RATE < Infinity) { k.textAlign = 'left'; k.font = f(128); k.fillText('約', -374, 58); k.font = f(168); k.fillText('倍', 184, 58); mid(BIG, 318, 410, -36, 62); } else if (BIG) mid(BIG, 260, 740, 0, 48);
+    if (BIG) { k.letterSpacing = '26px'; mid(WORD, 112, 720, 13, 178); } else mid(WORD, 230, 740, 0, 84);
+    k.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { k.globalAlpha = R() * .8; k.beginPath(); k.arc(R() * 1000 - 500, R() * 1000 - 500, R() ** 3 * 5 + .5, 0, 7); k.fill(); }
+    g.save(); g.globalCompositeOperation = 'multiply'; g.translate(PW / 2, PH - 256); g.rotate(-.075); g.drawImage(m, -470, -470, 940, 940); g.restore(); }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 16; return t; };
+const plain = print(0), stamped = print(1);
+// 紙
+const N = 260, geo = new T.PlaneGeometry(PW / 100, 1, 24, N), pos = geo.attributes.position, uv = geo.attributes.uv, mat = std({ map: plain, roughness: .62, side: T.DoubleSide, envMapIntensity: .55 }), paper = add(geo, mat); paper.frustumCulled = false;
+const Y0 = -6.45, FULL = PH / 100;   // プリンタの口の高さ
+const STY = FULL - 2.56;   // 判子の中心が紙の上から何単位か
+const bend = (L, t, press) => { const ds = L / N, P = []; let y = Y0 - .1, z = 0; const wave = .012 * Math.sin(t * 1.5); for (let i = 0; i <= N; i++) { const s = i * ds, e = L - s, a = -.09 + .15 * Math.min(1, s / 9) + wave * s / FULL * 2 + .10 * Math.sin(s / FULL * 5) - 2.6 * Math.exp(-e / .5) * Math.min(1, L / 3); P.push([y, z]); y += Math.cos(a) * ds; z -= Math.sin(a) * ds; }
+  for (let i = 0; i <= N; i++) { const [py, pz] = P[N - i]; for (let j = 0; j <= 24; j++) { const k = i * 25 + j, u = j / 24 - .5; const dx = u * PW / 100 / 4.7, dy = (i / N * L - STY) / 2.7, h = Math.exp(-(dx ** 4) - (dy ** 4)); pos.setXYZ(k, u * PW / 100 * (1 - press * .012), py, pz - u * u * .9 - press * (.55 * h - .28 * Math.exp(-(((Math.hypot(dx, dy) - 1.35) / .35) ** 2)))); uv.setXY(k, u + .5, 1 - (i / N * L) / FULL); } } pos.needsUpdate = uv.needsUpdate = true; geo.computeVertexNormals(); };
+// 壁・プリンタ
+add(new T.PlaneGeometry(80, 80), std({ color: '#6d31d6', roughness: .9, envMapIntensity: .5 }), 0, 0, -5);
+const body = std({ color: '#efe6d2', roughness: .5, envMapIntensity: .8 }), lite = std({ color: '#3a3f42', roughness: .4 });
+const lid = std({ color: '#fbf5e6', roughness: .42, envMapIntensity: .9 }), chrome = std({ color: '#d5dadb', metalness: 1, roughness: .25 }), groove = std({ color: '#5b5346', roughness: .9 }), FZ = 3.0;
+add(new RoundedBoxGeometry(10.5, 16, 7, 8, .7), body, 0, Y0 - 9.6, -.5);                                    // 本体
+add(new RoundedBoxGeometry(10.3, 1.9, 7.2, 8, .62), lid, 0, Y0 - 1.32, -.4);                                 // 開くふた
+add(new T.BoxGeometry(10.1, .1, 6.6), groove, 0, Y0 - 2.3, -.35);
+add(new RoundedBoxGeometry(9.7, .5, 1.3, 5, .18), lite, 0, Y0 - .28, 1.5); add(new T.BoxGeometry(9.4, .12, .5), std({ color: '#050505' }), 0, Y0 - .33, 0);
+{ const roll = add(new T.CylinderGeometry(2.55, 2.55, 9.0, 72).rotateZ(Math.PI / 2), lid, 0, Y0 - 3.55, 1.3); roll.scale.z = .92;     // ロール紙でふくらんだ所
+  const w = add(new RoundedBoxGeometry(5.6, 1.5, .3, 5, .3), std({ color: '#241c33', roughness: .12, envMapIntensity: 1.3 }), 0, Y0 - 3.7, 3.64); w.rotation.x = .0; const rl = add(new RoundedBoxGeometry(4.9, .95, .06, 4, .1), std({ color: '#fbfaf6', roughness: .8 }), 0, Y0 - 3.7, 3.8); for (const y of [-.32, -.12, .1, .31]) add(new T.BoxGeometry(4.9, .02, .01), std({ color: '#b9b3a4' }), 0, Y0 - 3.7 + y, 3.835);   // 残りの紙が見える窓
+  for (const x of [-1, 1]) { add(new T.CylinderGeometry(.62, .62, .3, 40).rotateZ(Math.PI / 2), lite, x * 4.62, Y0 - 3.55, 1.3); add(new RoundedBoxGeometry(.5, 1.1, .5, 4, .12), lite, x * 4.75, Y0 - 1.6, 3.2); } }
+// 操作: 送りボタン（三角）・切るボタン・灯り
+{ const pad = add(new RoundedBoxGeometry(9.1, 2.3, .2, 5, .35), std({ color: '#d8ccb2', roughness: .6 }), 0, Y0 - 7.05, FZ + .02); const b = (x, w, c) => { add(new RoundedBoxGeometry(w + .22, 1.42, .1, 4, .3), groove, x, Y0 - 7.05, FZ + .12); return add(new RoundedBoxGeometry(w, 1.2, .5, 5, .24), std({ color: c, roughness: .45 }), x, Y0 - 7.05, FZ + .2); }; var feedB = b(-2.75, 2.6, '#f5b700'), cutB = b(.35, 2.6, '#3a3f42');
+  const tri = new T.Shape(); tri.moveTo(-.36, -.24); tri.lineTo(.36, -.24); tri.lineTo(0, .36); tri.closePath(); add(new T.ExtrudeGeometry(tri, { depth: .03, bevelEnabled: false }), lite, 0, 0, .25, feedB); add(new T.BoxGeometry(1.2, .1, .04), lid, 0, 0, .26, cutB); for (const q of [-1, 1]) { const o = add(new T.TorusGeometry(.17, .05, 10, 24), lid, -.62, q * .3, .26, cutB); }
+  for (let i = 0; i < 7; i++) add(new RoundedBoxGeometry(6.4, .16, .1, 3, .05), groove, 0, Y0 - 9.4 - i * .42, FZ - .02); }
+{ const sh = new T.Shape(); sh.moveTo(-4.6, 0); for (let i = 0; i <= 92; i++) sh.lineTo(-4.6 + i * .1, i % 2 ? .13 : .02); sh.lineTo(4.7, -.25); sh.lineTo(-4.7, -.25); add(new T.ExtrudeGeometry(sh, { depth: .05, bevelEnabled: false }), chrome, 0, Y0 - .06, .62); }
+const led = add(new T.CylinderGeometry(.2, .2, .1, 28).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#7dff9a' }), 3.1, Y0 - 7.05, FZ + .2); add(new T.TorusGeometry(.26, .05, 12, 36), chrome, 3.1, Y0 - 7.05, FZ + .18);
+// 判子（持ち手つき）
+const st = new T.Group(); scene.add(st); add(new RoundedBoxGeometry(8.2, 4.5, .5, 4, .2), std({ color: '#b3131b', roughness: .7 }), 0, 0, .3, st); add(new RoundedBoxGeometry(8.4, 4.7, .9, 5, .25), std({ color: '#c9935a', roughness: .5 }), 0, 0, 1, st); add(new T.CylinderGeometry(.75, 1.05, 3.4, 40).rotateX(Math.PI / 2), std({ color: '#b87f45', roughness: .4 }), 0, 0, 3, st); add(new T.SphereGeometry(1.25, 40, 28), std({ color: '#c9935a', roughness: .35 }), 0, 0, 5, st);
+const sun = new T.DirectionalLight('#fff3e0', 2.5); sun.position.set(-9, 13, 22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 13, bottom: -13, near: 1, far: 60 }); sun.shadow.radius = 6; sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun, new T.HemisphereLight('#fff', '#a58fd0', .95));
+const LINES = 36, HIT = 3.95, SY = Y0 + FULL - STY;
+card(7.6, t => {
+  // 1行ずつ送る
+  const x = clamp((t + 1.62) / 4.85) * LINES, i = Math.floor(x), L = Math.max(.6, (i + inout(clamp((x - i) * 1.6))) / LINES * FULL); 
+  // 判子: 当たる→押し込んで 0.17 秒止まる→まっすぐ引き上げる。紙はへこんでから跳ね返る
+  const a = t - HIT, REST = .24, press = a < 0 ? 0 : a < REST ? out(clamp(a / .05)) : Math.exp(-(a - REST) * 7) * Math.cos((a - REST) * 24); bend(L, t, press);
+  mat.map = t >= HIT ? stamped : plain; feedB.position.z = FZ + (t < 3.2 ? .1 : .2); led.material.color.set(t < 3.2 && x % 1 < .5 ? '#1d5a2c' : '#7dff9a');
+  const IN = .5, inP = clamp((t - (HIT - IN)) / IN), on = t > HIT - IN && t < HIT + .85; st.visible = on; if (on) { const lift = a < REST ? 0 : clamp((a - REST) / .55) ** 2, q = a < 0 ? 1 - inP ** 3 : 0, wind = a < 0 ? Math.sin(clamp(inP / .55) * Math.PI) * .9 : 0; st.position.set(q * 2.5 + lift * 5, SY + q * -7 - lift * 13 + wind, .42 + q * 15 + lift * 17 - (a >= 0 ? press * (a < REST ? .5 : 0) : 0)); st.rotation.set(-.02 + q * .5 + lift * .35, q * .25, .075); }
+  const kick = a > 0 ? Math.exp(-a * 7) * Math.cos(a * 46) * .24 : 0, d = mix(0, 1.6, seg(t, 0, 7.6, x => x));
+  const pan = mix(-5.2, 0, seg(t, 0, 3.1, x => x * x * (3 - 2 * x))); cam.position.set(mix(-8, -4.5, seg(t, 0, 7.6)) + kick * .5, 2.2 + kick + pan, D - d + 1.2 * Math.cos(pan)); cam.lookAt(0, kick + pan, 0); r.render(scene, cam);
+});
+</script></html>

@@ -1,0 +1,98 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>ひと月に歩いた距離</title>
+<!-- 木版の雪山。足跡1つ＝1回。回数が多いと足跡を小さくして、頂上まで並べる。線の太さで陰を彫る -->
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=Kaisei+Tokumin:wght@800&display=block" rel="stylesheet"><link rel="stylesheet" href="../core.css">
+<style>
+body{background:#1c3a5e;color:#f1ead8}
+canvas{position:absolute;left:0;top:0;width:1080px;height:1920px}
+.w{font-family:"Kaisei Tokumin",serif;font-weight:800}
+.tag{position:absolute;right:84px;top:240px;width:104px;height:536px;background:#b5301f;outline:3px solid #f1ead8;outline-offset:-12px;writing-mode:vertical-rl;white-space:nowrap;font-size:58px;line-height:104px;text-align:center;letter-spacing:.02em}
+.num{position:absolute;left:78px;top:236px;font-size:236px;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.km{font-size:.39em;letter-spacing:0;margin-left:14px}
+.sub{position:absolute;left:86px;top:474px;font-size:46px;line-height:1.42;white-space:nowrap}
+.sub b{font-family:"Kaisei Tokumin";font-size:62px;font-weight:800;font-variant-numeric:tabular-nums}
+.end{position:absolute;left:84px;top:1462px;font-size:54px;line-height:1.36;color:#18304f;white-space:nowrap}
+.txt{position:absolute;inset:0}#ti{color:#18304f}#tp{color:#f1ead8}
+</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div class="tag w"></div>
+<!-- 同じ字を2色で重ね、空の上は紙色、雪の上は藍で見せる --><div class="txt" id="ti"></div><div class="txt" id="tp"></div>
+<div class="end"></div>
+<script type="module">
+import { card, seg, rng, clamp, mix, inout, lin, $, rise, need, fit, comma } from '../core.js';
+import { DATA } from '../data.js';
+const PAPER = [241, 234, 216], INK = [24, 48, 82], A = DATA.walk, N = need('walk.times', A.times, 1, 400), KM = need('walk.km', A.km, 0, 9999), FOOT = clamp(101 / N, .27, 1.4), Q = 1.5, W = 1080 * Q, H = 1920 * Q;
+const kms = v => v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+$('.tag').textContent = A.title; $('.end').innerHTML = A.lines.join('<br>'); await Promise.all([document.fonts.load('800 236px "Kaisei Tokumin"', '0123456789.,km' + A.title), document.fonts.load('900 54px "Zen Kaku Gothic New"', '回歩いた1日平均歩0123456789,.km' + A.lines.join(''))]); fit($('.end'), 730);
+{ const e = $('.tag'), r = document.createRange(); r.selectNodeContents(e); const h = r.getBoundingClientRect().height; if (h > 506) e.style.fontSize = 58 * 506 / h + 'px'; }
+/* 距離の字は、札にぶつからない大きさにする */
+$('#ti').innerHTML = `<div class="num w">${kms(KM)}<span class="km">km</span></div>`; fit($('#ti .num'), 770); const NUM = $('#ti .num').style.fontSize || '236px';
+/* なめらかな乱れ */
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, y) => { const X = Math.floor(x), Y = Math.floor(y), a = x - X, b = y - Y, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return mix(mix(hash(X, Y), hash(X + 1, Y), u), mix(hash(X, Y + 1), hash(X + 1, Y + 1), u), v); };
+const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1, y * 2.1) * .3 + noise(x * 4.3, y * 4.3) * .15;
+const crest = x => 1050 - 232 * Math.exp(-(((x - 560) / 330) ** 2)) - 26 * Math.sin(x / 150) + 60 * Math.abs(x - 560) / 540;
+const PK = [[70, 716, .52], [905, 706, .5], [282, 690, .6], [806, 716, .56], [1100, 738, .5], [-20, 790, .5]].map(([x, y, s], i) => ({ x, y, s, i })), top = (k, x) => k.y + Math.abs(x - k.x) * k.s + (noise(x / 24 + k.i * 9, 3) - .5) * 24;
+const ridge = x => Math.min(...PK.map(k => top(k, x)));                       // 奥から順に重なる峰
+const peak = (x, y) => { let r = null; for (const k of PK) if (y > top(k, x)) r = k; return r; };
+/* ---- 道。つづら折りを弧の長さで割って、足跡を N 個 ---- */
+const P = [[150, 1372], [560, 1352], [900, 1296], [952, 1240], [880, 1198], [520, 1184], [230, 1146], [190, 1104], [272, 1072], [600, 1058], [830, 1024], [856, 990], [786, 966], [560, 956], [372, 930], [352, 900], [424, 884], [590, 878], [664, 860], [640, 838], [566, 824]].map(([x, y]) => [x, 824 + (y - 824) * 1.115]);
+const path = []; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < 40; k++) { const g = j => P[clamp(j, 0, P.length - 1)], t = k / 40, [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)]; path.push([0, 1].map(m => .5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t ** 3))); }
+const size = y => mix(.62, 1.12, clamp((y - 826) / 606));
+const len = [0]; path.forEach((p, i) => { if (i) { const q = path[i - 1]; len.push(len[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1]) / size(p[1])); } });
+const at = u => { const L = clamp(u) * len.at(-1); let i = 1; while (i < len.length - 1 && len[i] < L) i++; const f = (L - len[i - 1]) / (len[i] - len[i - 1]), a = path[i - 1], b = path[i]; return { x: mix(a[0], b[0], f), y: mix(a[1], b[1], f), r: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+const STEPS = Array.from({ length: N }, (_, i) => { const p = at((i + .3) / N), s = size(p.y) * FOOT, o = (i % 2 ? 1 : -1) * 11 * s; return { x: p.x - Math.sin(p.r) * o, y: p.y + Math.cos(p.r) * o, r: p.r, s }; });
+/* ---- 版木。1画素ずつ「線の太さ＝陰の濃さ」で彫る ---- */
+const near = new Float32Array(180 * 320).fill(1e3); for (const [x, y] of path) for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) { const a = Math.round(x / 6) + i, b = Math.round(y / 6) + j; if (a >= 0 && b >= 0 && a < 180 && b < 320) near[b * 180 + a] = Math.min(near[b * 180 + a], Math.hypot(i * 6, j * 7)); }
+const plate = Object.assign(document.createElement('canvas'), { width: W, height: H });
+{ const g = plate.getContext('2d'), im = g.createImageData(W, H), d = im.data;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = i / Q, y = j / Q, wob = (noise(x / 90, y / 90) - .5) * 14, grain = noise(x / 260 + 5, y / 5.5) * .6 + noise(x / 90, y / 2.6) * .4; let ink;
+    const line = (u, gap, dark) => { const p = Math.abs(((u / gap) % 1 + 1) % 1 - .5) * 2, w = clamp(dark) * 1.12 - .06; return clamp((w - p) * gap / 2 / 1.1 + .5); };
+    const cy = crest(x), ry = ridge(x);
+    if (y > cy) {                                             // 手前の雪山: 右の斜面と道の縁だけ彫る
+      const e = 9, sx = (crest(x + e) - crest(x - e)) / (2 * e), dep = clamp((y - cy) / 420), right = clamp(sx * 1.35 - .1) * (1 - dep * .75), drift = clamp((fbm(x / 210 + 3, (y - cy * .5) / 62) - .53) * 3.1), nr = near[Math.min(319, Math.round(y / 6)) * 180 + Math.min(179, Math.round(x / 6))];
+      let dark = Math.max(right * .62, drift * .4) + clamp(1 - (y - cy) / 7) * .9; if (nr < 60) dark *= clamp((nr - 34) / 20); if (y > 1430) dark *= clamp(Math.max((x - 800) / 90, (y - 1630) / 60));
+      ink = line(y - cy * .62 + wob + Math.sin(x / 70) * 3, 11.5, dark);
+      if (y - cy < 3.2) ink = 1;
+    } else if (y > ry) {                                      // 遠い山: 斜めの線
+      const k = peak(x, y), dy = y - top(k, x), f = x > k.x + (noise(y / 15, k.i * 7) - .5) * 46 + dy * .1, dep = clamp(dy / 130), dark = f ? .74 - dep * .42 : clamp((fbm(x / 60, y / 40) - .6) * 2);
+      ink = line(y * .9 + x * .55 * (f ? 1 : -1) + wob * .6, 9, dark); if (dy < 3) ink = 1;
+    } else {                                                  // 空: 上ほど濃い「ぼかし」。山の際で紙に戻る
+      const dark = clamp((ry - 8 - y) / 74) ** .7; ink = Math.max(line(y + wob * .35, 10, dark * 1.05), clamp((Math.min(ry, 700) - 46 - y) / 50)) * (.95 + .05 * grain);
+    }
+    ink *= clamp(.86 + (grain - .3) * .42, .8, 1); const k = (j * W + i) * 4, pap = (hash(i, j) - .5) * 7 + (noise(x / 3, y / 40) - .5) * 6;
+    for (let m = 0; m < 3; m++) d[k + m] = mix(PAPER[m] + pap, INK[m] + grain * 9, ink); d[k + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); g.scale(Q, Q);
+  /* 雪をかぶった杉。手前の暗い帯は結びの言葉の地になる */
+  const tree = (x, y, h, seed) => { const r = rng(seed); g.fillStyle = `rgb(${INK})`; g.fillRect(x - h * .03, y - h * .2, h * .06, h * .3); for (let k = 5; k >= 0; k--) { const yy = y - h * (.08 + (5 - k) * .155), w = h * (.075 + k * .05); g.fillStyle = `rgb(${INK})`; g.beginPath(); g.moveTo(x, yy - h * .27); g.lineTo(x + w, yy); for (let q = 1; q < 6; q++) g.lineTo(x + w - q * w / 3, yy + (q % 2 ? 9 : -3) * h / 300); g.closePath(); g.fill(); g.fillStyle = `rgb(${PAPER})`; g.beginPath(); g.moveTo(x - 1, yy - h * .25); g.quadraticCurveTo(x - w * .42, yy - h * .13, x - w * (.8 + r() * .1), yy - h * .025); g.quadraticCurveTo(x - w * .4, yy - h * .06, x - w * .12, yy - h * .07); g.closePath(); g.fill(); g.lineWidth = 2; g.strokeStyle = `rgb(${PAPER})`; g.beginPath(); g.moveTo(x + w * .16, yy - h * .13); g.lineTo(x + w * .52, yy - h * .03); g.stroke(); } };
+  g.fillStyle = `rgb(${INK})`; g.beginPath(); g.moveTo(0, 1920); for (let x = 0; x <= 1080; x += 10) g.lineTo(x, 1858 + 12 * Math.sin(x / 130 + 1) + 5 * Math.sin(x / 37)); g.lineTo(1080, 1920); g.fill();
+  for (const [x, y, h, s] of [[1062, 1250, 130, 5], [1012, 1610, 250, 3], [930, 1640, 180, 4], [60, 1900, 250, 9], [190, 1890, 170, 14], [310, 1900, 210, 15], [470, 1905, 150, 16], [600, 1900, 190, 17], [745, 1905, 160, 18], [880, 1900, 230, 19], [1030, 1905, 280, 20], [28, 1010, 90, 6], [1000, 1010, 84, 8], [958, 1022, 64, 12]]) tree(x, y, h, s);
+}
+const cv = $('#c'), c = cv.getContext('2d'), R = rng(41), FLAKE = Array.from({ length: 120 }, () => [R() * 1080, R() * 1920, 3 + R() * 5, 40 + R() * 50, R() * 6]);
+const foot = (p, k) => { c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s, p.s * .86); c.fillStyle = `rgb(${INK})`; c.globalAlpha = 1; const z = 1 + .5 * (1 - k); c.scale(z, z);
+  c.beginPath(); c.moveTo(-3, -6); c.bezierCurveTo(6, -10, 19, -9, 20, 0); c.bezierCurveTo(19, 9, 6, 9, -3, 6); c.closePath(); c.fill(); c.beginPath(); c.ellipse(-12, 0, 7.5, 6.5, 0, 0, 7); c.fill();
+  c.strokeStyle = `rgb(${PAPER})`; c.lineWidth = 1.7; c.beginPath(); for (const x of [3, 8.5, 14]) { c.moveTo(x, -6); c.lineTo(x, 6); } c.stroke(); c.restore(); };
+function walker(u, t, moving) {
+  const p = at(u), s = size(p.y) * 1.5, dir = Math.cos(p.r) < 0 ? -1 : 1, ph = u * clamp(N, 40, 110) * Math.PI, a = moving ? Math.sin(ph) : .25, bob = moving ? Math.abs(Math.cos(ph)) * 3 : 0;
+  c.save(); c.translate(p.x + Math.cos(p.r) * 20 * s, p.y); c.scale(dir * s, s); c.lineCap = 'round'; c.lineJoin = 'round'; const K = `rgb(${INK})`;
+  c.strokeStyle = K; c.lineWidth = 11; c.beginPath(); c.moveTo(0, -42 - bob); c.lineTo(a * 9, -22); c.lineTo(a * 16, -3); c.moveTo(0, -42 - bob); c.lineTo(-a * 5, -22); c.lineTo(-a * 16 - 2, -4); c.stroke();
+  c.translate(0, -bob); c.fillStyle = '#b5301f'; c.strokeStyle = K; c.lineWidth = 3.2; c.beginPath(); c.moveTo(-9, -88); c.quadraticCurveTo(3, -95, 11, -86); c.lineTo(17, -36); c.quadraticCurveTo(0, -30, -17, -37); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(2, -80); c.lineTo(-a * 13 + 1, -60); c.lineTo(-a * 15 + 8, -49); c.lineWidth = 12; c.stroke(); c.strokeStyle = '#b5301f'; c.lineWidth = 7; c.stroke();
+  c.fillStyle = `rgb(${PAPER})`; c.strokeStyle = K; c.lineWidth = 3; c.beginPath(); c.ellipse(4, -102, 11, 12, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = K; c.beginPath(); c.arc(2, -106, 14, Math.PI * .93, Math.PI * 1.98); c.closePath(); c.fill(); c.beginPath(); c.arc(1, -121, 5, 0, 7); c.fill();
+  c.restore();
+}
+card(6.8, t => {
+  const u = .05 + .95 * seg(t, 0, 3.3, x => x < .85 ? x * 1.09 : 1 - (1 - .9265) * ((1 - x) / .15) ** 2.2), n = STEPS.filter((_, i) => (i + .3) / N <= u + 1e-6).length;
+  const z = mix(2.1, 1, seg(t, .1, 1, inout)), q = at(Math.max(u, .05)), k = (z - 1) / 1.1, X = clamp(mix(0, 540 / z - (q.x + 40), Math.min(1, k * 1.6)), 1080 / z - 1080, 0), Y = clamp(mix(0, 960 / z - (1434 - 60), k), 1920 / z - 1920, 0);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 1080, 1920); c.setTransform(z, 0, 0, z, X * z, Y * z); c.imageSmoothingQuality = 'high'; c.drawImage(plate, 0, 0, 1080, 1920);
+  /* 着くと、山の向こうから日が出る */
+  const sun = seg(t, 3.05, 3.7); if (sun > 0) { c.save(); c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= 1080; x += 6) c.lineTo(x, Math.min(ridge(x), crest(x)) - 2); c.lineTo(1080, 0); c.clip(); const y = mix(960, 768, sun); c.fillStyle = `rgb(${PAPER})`; c.beginPath(); c.arc(566, y, 104, 0, 7); c.fill(); c.fillStyle = '#e2a02f'; c.beginPath(); c.arc(566, y, 84, 0, 7); c.fill(); c.strokeStyle = '#e2a02f'; c.lineCap = 'round'; c.lineWidth = 8; const ray = seg(t, 3.45, 3.8); for (let i = 0; i < 15; i++) { const a = -Math.PI + (i + .5) / 15 * Math.PI, q = 102, e = q + 22 * ray * (1 + .12 * Math.sin(t * 3 + i * 2)); if (ray > 0) { c.beginPath(); c.moveTo(566 + Math.cos(a) * q, y + Math.sin(a) * q); c.lineTo(566 + Math.cos(a) * e, y + Math.sin(a) * e); c.stroke(); } } c.restore(); }
+  for (let i = 0; i < n; i++) foot(STEPS[i], clamp((u * N - i - .3) / 1.5));
+  /* 旗 */ const fl = seg(t, 3.3, 3.55, x => x ** 3); if (fl > 0) { const X = 622, y0 = crest(X) + 6 - 230 * (1 - fl), jig = t < 4 ? Math.sin((t - 3.55) * 26) * .05 * clamp((4 - t) / .45) * (t > 3.55) : 0; c.save(); c.translate(X, y0); c.rotate(jig); c.strokeStyle = `rgb(${INK})`; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -150); c.stroke(); c.beginPath(); c.moveTo(0, -148); for (let i = 0; i <= 12; i++) c.lineTo(i * 8, -148 + Math.sin(i * .5 - t * 5) * i * .75 + i * .8); for (let i = 12; i >= 0; i--) c.lineTo(i * 8, -90 + Math.sin(i * .5 - t * 5) * i * .75 - i * .8); c.closePath(); c.fillStyle = '#b5301f'; c.fill(); c.lineWidth = 4; c.stroke(); c.restore(); }
+  walker(u, t, u < .9995);
+  c.fillStyle = `rgb(${PAPER})`; for (const [x, y, r, v, h] of FLAKE) { const yy = (y + v * t) % 1960 - 20, xx = x + Math.sin(t * .8 + h) * 14; if (yy > 640) continue; if (yy < 640 && xx < 850 && yy > 230 && z < 1.05) continue; c.beginPath(); c.arc(xx, yy, r, 0, 7); c.fill(); }
+  const html = `<div class="num w" style="font-size:${NUM};top:${236 + (236 - parseFloat(NUM)) * .8}px">${kms(KM * n / N)}<span class="km">km</span></div><div class="sub" style="opacity:${seg(t, .8, 1, lin)}"><b>${comma(n)}</b>回 歩いた<br><span style="opacity:${A.steps ? seg(t, 3.35, 3.6, lin) : 0}">1日平均 <b>${comma(A.steps ?? 0)}</b>歩</span></div>`; $('#ti').innerHTML = $('#tp').innerHTML = html;
+  let poly = '0px 0px'; for (let x = 0; x <= 1080; x += 12) poly += `,${x}px ${Math.max(0, (Math.min(ridge(x / z - X), crest(x / z - X)) + Y - 34) * z)}px`; $('#tp').style.clipPath = `polygon(${poly},1080px 0px)`; let poli = '0px 1920px'; for (let x = 0; x <= 1080; x += 12) poli += `,${x}px ${Math.max(0, (Math.min(ridge(x / z - X), crest(x / z - X)) + Y - 34) * z)}px`; $('#ti').style.clipPath = `polygon(${poli},1080px 1920px)`; rise($('.end'), t, 3.5, .3, 0);
+});
+</script></html>

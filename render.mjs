@@ -29,7 +29,7 @@ const no = id => String(LIST.findIndex(c => c.id === id) + 1).padStart(2, '0');
 async function browser() {
   const srv = http.createServer((q, s) => { let f = path.join(HERE, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f === path.join(HERE, 'data.js') && existsSync(LOCAL)) f = LOCAL; if (!f.startsWith(HERE) || !existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': MIME[f.split('.').pop()] ?? 'application/octet-stream' }); s.end(readFileSync(f)); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); await lock();
-  const b = await chromium.launch({ args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] }).catch(e => stop(/Executable doesn't exist/.test(e.message) ? '描画用のブラウザがまだ。npx playwright install chromium を打つ' : e.message));
+  const b = await chromium.launch({ args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] }).catch(e => stop(/Executable doesn't exist/.test(e.message) ? '描画用のブラウザがまだ。npx playwright install --only-shell chromium を打つ' : e.message));
   return { b, base: `http://127.0.0.1:${srv.address().port}/cards/`, end: async () => { await b.close(); srv.close(); } };
 }
 async function open(B, id) {

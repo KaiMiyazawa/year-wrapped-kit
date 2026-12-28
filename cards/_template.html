@@ -9,11 +9,14 @@
 <div class="say n" style="top:330px" id="num"></div>
 <div class="say p" style="top:1500px" id="end"></div>
 <script type="module">
-import { card, seg, rng, bounce, lin, comma, need, $ } from '../core.js';
+import { card, seg, rng, bounce, lin, comma, need, fit, $ } from '../core.js';
 // canvas に字を描くなら、先に await document.fonts.load('900 60px "Zen Kaku Gothic New"', '描く字') で書体を読む
-// 自分のカードでは、下の行を data.js に移し、import { DATA } from '../data.js' で読む
+// 自分のカードでは、下の行を data.local.js の DATA に移し（data.js ではない。Git に入るため）、
+// import { DATA } from '../data.js' と書いて DATA.<id> で読む。data.local.js があれば、中身は自動でそちらになる
 const D = { title: '読み終えた本', count: 38, unit: '冊', end: '10日に1冊くらい。' };
 const N = need('template.count', D.count, 1, 200), g = $('#c').getContext('2d'), R = rng(5);
+await document.fonts.load('900 260px "Zen Kaku Gothic New"', D.title + D.unit + D.end + '0123456789,');
+$('#num').textContent = comma(N) + D.unit; $('#num').style.whiteSpace = 'nowrap'; fit($('#num'), 912);   // いちばん長い字で、枠に収める
 $('#title').textContent = D.title; $('#end').textContent = D.end;
 
 // 1個ずつの置き場所・色・落ち始める時刻を、先に全部決めておく（描くたびに変えない）

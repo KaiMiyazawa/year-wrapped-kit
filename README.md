@@ -28,7 +28,7 @@ README の「準備」に要る物が、このパソコンに入っているか�
 ```sh
 git clone https://github.com/KaiMiyazawa/year-wrapped-kit
 cd year-wrapped-kit
-npm install && npx playwright install chromium
+npm install && npx playwright install --only-shell chromium
 ```
 
 ### 作る
@@ -49,7 +49,7 @@ npm install && npx playwright install chromium
 ![見本に無い題材で、AI が新しく作った4枚](docs/new-topics.jpg)
 
 - 上の4枚は、Claude Opus 5.6 が見本に無い題材から作ったものです。人の手は入れていません。
-- 軽い AI（Claude Sonnet）でも4枚の動画になりました。見本の題材は良く、新しい絵は粗めでした。
+- 軽い AI（Claude Sonnet）でも4枚の動画になりました。見本の題材は良く、新しい絵は上の4枚より単調でした。
 - そのとき詰まった所は、今の版で直しています。
 - 一度で完成とは思わず、出来た動画を見て「3枚目の字が小さい」「もっと本らしく」と何度か直してもらうと良くなります。
 - 作る・審査する・直すを何枚も回すので、AI の利用枠をかなり使います。まず4〜5枚がおすすめです。

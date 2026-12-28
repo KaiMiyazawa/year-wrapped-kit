@@ -19,6 +19,8 @@
 node render.mjs video && node render.mjs join && node render.mjs player
 ```
 
+`out/all.mp4` を開くと、全部を通しで見られます。
+
 外すカードは `list.json` から消して、`out/` を空にしてから書き出し直します。
 
-自分用に改造したリポジトリを公開するときは、`data.js` に本当の数字が残っていないか、`git status` に `my-data/` が出ていないかを確かめます。過去のコミットに入った物は、消しても履歴に残ります。
+自分用に改造したリポジトリを公開するときは、`data.js` とカードの中に本当の数字が残っていないか、`git status` に `my-data/` や `data.local.js` が出ていないかを確かめます。過去のコミットに入った物は、消しても履歴に残ります。

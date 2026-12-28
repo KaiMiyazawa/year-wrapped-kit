@@ -1,5 +1,6 @@
-node_modules/
+node_modules
 out/
 my-data/
+data.local.js
 .env
 .DS_Store

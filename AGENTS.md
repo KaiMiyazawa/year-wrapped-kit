@@ -1,6 +1,6 @@
 # AI への決まり
 
-このリポジトリで、利用者本人の1年のまとめ動画を作る。`prompts/` の 1 から順に進める。
+このリポジトリで、利用者本人の1年のまとめ動画を作る。`prompts/` の 1 から順に進める。最初に、動画に使う言語・年・見せる相手を聞く。準備が済んでいなければ、README の「準備」を手伝う。
 
 ## 守ること
 
@@ -13,6 +13,8 @@
 
 ## コードの形
 
-- 1枚 = `cards/<id>.html`。数字と文は `data.js`、並び順は `list.json`。
+- 1枚 = `cards/<id>.html`。並び順は `list.json`。使わない見本の行は `list.json` から消す。
+- **本人の数字は `data.js` に書かず、写した `data.local.js` に書く**（Git に入らない）。あれば `render.mjs` がこちらを使う。
+- 新しいカードは `cards/_template.html` から始める。部品は `docs/parts.md`。
 - 絵は時刻 `t`（秒）だけで決める。`Math.random`・`Date`・`setTimeout`・CSS アニメは使わない。1コマずつ撮るため。
 - 直したら `node render.mjs sheet <id>` で画像を作り、**必ず目で見る**。

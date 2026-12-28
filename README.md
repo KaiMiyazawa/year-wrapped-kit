@@ -11,13 +11,27 @@
 
 ## いちばん早い始め方
 
-要る物: [Claude Code](https://code.claude.com/docs) などの、手元のファイルを読み書きできる AI、Node.js 20 以上、Python 3.9 以上、ffmpeg。
+### 準備
+
+要る物は、手元のファイルを読み書きできる AI（[Claude Code](https://code.claude.com/docs) など）、Node.js 20 以上、Python 3.9 以上、ffmpeg です。
+
+プログラムに慣れていなければ、AI を起動してこれを貼ります。
+
+```text
+https://github.com/KaiMiyazawa/year-wrapped-kit を使って動画を作りたい。
+README の「準備」に要る物が、このパソコンに入っているか調べて。
+足りない物は、何を入れるか説明して、私が OK と言ってから入れて。終わったら、フォルダの場所を教えて。
+```
+
+自分で入れるなら:
 
 ```sh
 git clone https://github.com/KaiMiyazawa/year-wrapped-kit
 cd year-wrapped-kit
 npm install && npx playwright install chromium
 ```
+
+### 作る
 
 このフォルダで AI を起動して、これを貼ります。
 
@@ -27,6 +41,18 @@ npm install && npx playwright install chromium
 ```
 
 **データの申請は早めに。** 届くまで数日から1か月かかるものがあります（[どこから何が取れるか](docs/data-sources.md)）。
+
+## どのくらいの物ができるか
+
+作った経緯を知らない AI 2つに、このリポジトリの最初の版と、架空の人のデータだけを渡して試しました。
+
+![見本に無い題材で、AI が新しく作った4枚](docs/new-topics.jpg)
+
+- 上の4枚は、Claude Opus 5.6 が見本に無い題材から作ったものです。人の手は入れていません。
+- 軽い AI（Claude Sonnet）でも4枚の動画になりました。見本の題材は良く、新しい絵は粗めでした。
+- そのとき詰まった所は、今の版で直しています。
+- 一度で完成とは思わず、出来た動画を見て「3枚目の字が小さい」「もっと本らしく」と何度か直してもらうと良くなります。
+- 作る・審査する・直すを何枚も回すので、AI の利用枠をかなり使います。まず4〜5枚がおすすめです。
 
 ## 流れ
 
@@ -40,21 +66,23 @@ npm install && npx playwright install chromium
 
 ## AI なしで、見本の数字だけ替える
 
-`data.js` を書き換えて、書き出します。
+`data.js` を `data.local.js` という名前で写し、そちらを書き換えて、書き出します。`data.local.js` は Git に入りません。使わないカードは `list.json` から消します。
 
 ```sh
 node render.mjs sheet          # 時刻ごとの静止画を out/sheet/ に作る
 node render.mjs video          # 1枚ずつ mp4 にする（out/cards/）
 node render.mjs join           # 全部つないだ all.mp4 と、59秒以内に分けた story-N.mp4
-node render.mjs player         # 1枚ずつ見返すページ
+node render.mjs player         # 1枚ずつ見返すページ（見なくてよければ省く）
 python3 -m http.server 8000 --bind 127.0.0.1 --directory out   # http://127.0.0.1:8000/player.html
 ```
+
+`out/all.mp4` を開けば、通しで見られます。メモリに余裕があれば、`video` に `--jobs 2` を付けると速くなります。
 
 1080×1920、30fps、音なし。音楽は投稿するときにアプリで付けます。
 
 ## 見せ方の考え
 
-**数字を、本物の数だけの物で見せる。** 注文が87回なら、段ボールを87個描く。棒グラフにする前に「その数は、何がいくつあることか」を考えます。
+**数字を、本物の数だけの物で見せる。** 注文が86回なら、段ボールを86個描く。棒グラフにする前に「その数は、何がいくつあることか」を考えます。
 題材ごとに絵の世界（木版、ドット絵、3D、計器）を変えると、枚数が増えても飽きません。
 
 ## 気をつけること

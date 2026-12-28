@@ -15,7 +15,7 @@ export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document)
 export const sum = a => a.reduce((x, y) => x + y, 0);
 /** data.js の数が範囲に入っているか。外れていたら、名前を出して止まる */
 export const need = (name, v, lo, hi) => { if (!(typeof v === 'number' && v >= lo && v <= hi)) throw new Error(`data.js の ${name} は ${comma(lo)}〜${comma(hi)} にする（今は ${v}）`); return v; };
-/** 要素の中の字が max px より広ければ、字を小さくして収める（改行させない要素に使う。書体を読んだ後で呼ぶ） */
+/** 要素の中の字が max px より広ければ、字を小さくして収める（改行させない要素に使う。書体を読んだ後で呼ぶ。数え上げる数は、桁や小数がいちばん長くなる字で合わせる） */
 export const fit = (el, max) => { const r = document.createRange(); r.selectNodeContents(el); const w = r.getBoundingClientRect().width; if (w > max) el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * max / w + 'px'; };
 /** canvas 版。font(px) は書体の指定を返す関数。max に収まる px を返す */
 export const fitPx = (g, text, font, px, max) => { g.font = font(px); return px * Math.min(1, max / (g.measureText(text).width || 1)); };

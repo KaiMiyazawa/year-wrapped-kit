@@ -17,19 +17,26 @@
 
 ほかに使えるもの: アプリの年末まとめの画面、スマホの利用時間、カレンダー、歩数、家計簿、「やりたいことリスト」、カメラロールの枚数。
 
+## 置き場所
+
+`my-data/<サービス名>/` に置きます。zip は展開します。違う場所に置いても、スクリプトに場所を渡せば動きます。
+
 ## 数えるスクリプト
 
-どれも本文や住所を表示せず、合計だけを出します。追加の部品は要りません。
+本文や住所は表示しません。Netflix は作品名も出します。Amazon の商品名は `--top` を付けたときだけ出します。追加の部品は要りません。
 
 ```sh
 python3 scripts/count_x.py my-data/x 2026
+python3 scripts/count_x.py my-data/x 2026 9 --words 眠い おはよう
 python3 scripts/count_amazon.py "my-data/amazon/Order History.csv" 2026
-python3 scripts/count_netflix.py my-data/netflix.csv 2026
+python3 scripts/count_netflix.py my-data/netflix/NetflixViewingHistory.csv 2026
 python3 scripts/count_git.py ~/path/to/repo 2026
 python3 scripts/count_claude.py 2026
 ```
 
-X・Amazon・git・Claude Code は実物で、Netflix は小さな見本の CSV で動かしました。時刻は日本時間です。X と Amazon は、最後の引数で時差を変えられます。
+X・Amazon・git・Claude Code は実物で、Netflix は小さな見本の CSV で動かしました。X と Amazon の時刻は日本時間にします（年の次の数字で時差を変えられます。例: ロンドンの冬は 0）。
+
+ここに無いサービスの CSV や JSON は、AI に数えるスクリプトを書いてもらいます。
 
 ## 間違えやすいところ
 

@@ -21,5 +21,6 @@ months, days = collections.Counter(d.month for _, d in seen), collections.Counte
 titles = collections.Counter(re.split(r'[:：]', t)[0].strip() for t, _ in seen)
 print('日付の並び', order)
 print(f'{year}年の再生', len(seen), '月別', [months[m] for m in range(1, 13)], '日数', len(days))
+if seen: print('入っている期間', min(days), '〜', max(days))
 print('1日の最多', [(str(d), n) for d, n in days.most_common(3)])
 print('よく観た作品（題の「:」より前でまとめた。コロンを含む題は手で直す）', titles.most_common(5))

@@ -1,0 +1,38 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>カードのひな形</title>
+<!-- 新しいカードは、このファイルを cards/<id>.html に写して始める。動く最小の例: 積み木1つ＝1冊が、上から落ちて積もる。
+     絵はそのまま使わず、題材に合う物に描き替える。list.json に { "id": "<id>", "name": "…" } を足すと、動画に入る -->
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&display=block" rel="stylesheet">
+<link rel="stylesheet" href="../core.css">
+<style>body{background:#f3e9d2;color:#2b2118} canvas{position:absolute;inset:0}</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div class="say t" style="top:240px" id="title"></div>
+<div class="say n" style="top:330px" id="num"></div>
+<div class="say p" style="top:1500px" id="end"></div>
+<script type="module">
+import { card, seg, rng, bounce, lin, comma, need, $ } from '../core.js';
+// canvas に字を描くなら、先に await document.fonts.load('900 60px "Zen Kaku Gothic New"', '描く字') で書体を読む
+// 自分のカードでは、下の行を data.js に移し、import { DATA } from '../data.js' で読む
+const D = { title: '読み終えた本', count: 38, unit: '冊', end: '10日に1冊くらい。' };
+const N = need('template.count', D.count, 1, 200), g = $('#c').getContext('2d'), R = rng(5);
+$('#title').textContent = D.title; $('#end').textContent = D.end;
+
+// 1個ずつの置き場所・色・落ち始める時刻を、先に全部決めておく（描くたびに変えない）
+const COLS = 8, W = 110, H = 46, items = Array.from({ length: N }, (_, i) => ({
+  x: 100 + (i % COLS) * W, y: 1420 - (Math.floor(i / COLS) + 1) * H, tilt: (R() - .5) * .05,
+  color: ['#c8452d', '#2d6a8c', '#e0a030', '#4b7a4e'][Math.floor(R() * 4)], at: .1 + 2.4 * i / N }));
+window.COUNT = items.length;                            // 描いた物の数。sheet を打つと表示されるので、data.js の数と見比べる
+
+// card(長さの秒, t秒の絵を描く関数)。t だけで絵が決まるように書く。0.5秒刻みで飛ばして呼ばれても同じ絵になること
+card(6, t => {
+  g.clearRect(0, 0, 1080, 1920);
+  let landed = 0;
+  for (const b of items) {
+    const p = seg(t, b.at, b.at + .5, lin); if (p <= 0) continue; if (p >= .4) landed++;
+    g.save(); g.translate(b.x + W / 2, b.y - (1 - bounce(p)) * 700 + H / 2); g.rotate(b.tilt * p);
+    g.fillStyle = b.color; g.fillRect(-W / 2 + 4, -H / 2 + 3, W - 8, H - 6); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(-W / 2 + 14, -4, W - 28, 5); g.restore();
+  }
+  g.fillStyle = '#2b2118'; g.fillRect(84, 1420, 912, 8);
+  $('#num').textContent = comma(landed) + D.unit;      // 数は、着いた物の数と合わせる
+  $('#end').style.opacity = seg(t, 3.1, 3.4, lin);      // 結びは、読む時間を2.5秒以上残して出す
+});
+</script></html>

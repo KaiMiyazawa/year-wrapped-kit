@@ -1,15 +1,17 @@
 // node render.mjs sheet [id...] [--at 0,.3,1]  時刻を並べた1枚の画像 out/sheet/<id>.jpg（これを見て直す）
-// node render.mjs video [id...] [--jobs 2]     out/cards/NN-<id>.mp4
+// node render.mjs video [id...] [--jobs 1]     out/cards/NN-<id>.mp4
 // node render.mjs player|join                   out/player.html ／ all.mp4 と story-N.mp4（59秒以内に分けたもの）
-import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const HERE = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(HERE, 'out'), FPS = 30;
+const stop = why => { console.error(why); process.exit(1); };
+const { chromium } = await import('playwright').catch(() => stop('準備がまだ。このフォルダで npm install を打つ'));
+for (const c of ['ffmpeg', 'ffprobe']) try { execFileSync(c, ['-version'], { stdio: 'ignore' }); } catch { stop(`${c} が見つからない。README の「準備」を見る`); }
+const HERE = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(HERE, 'out'), LOCAL = path.join(HERE, 'data.local.js'), FPS = 30;
 const av = process.argv.slice(2), mode = av.shift(), opt = {}, ids = [];
 while (av.length) { const a = av.shift(); a.startsWith('--') ? opt[a.slice(2)] = av.shift() : ids.push(a); }
 export const LIST = JSON.parse(readFileSync(`${HERE}/list.json`, 'utf8'));
-const LOCK = path.join(os.tmpdir(), 'design-kit-browser.lock');
+const LOCK = path.join(os.tmpdir(), 'year-wrapped-kit-browser.lock');
 const alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
 async function lock() {
   for (let i = 0; ; i++) {
@@ -25,9 +27,9 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' };
 const no = id => String(LIST.findIndex(c => c.id === id) + 1).padStart(2, '0');
 async function browser() {
-  const srv = http.createServer((q, s) => { const f = path.join(HERE, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(HERE) || !existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': MIME[f.split('.').pop()] ?? 'application/octet-stream' }); s.end(readFileSync(f)); });
+  const srv = http.createServer((q, s) => { let f = path.join(HERE, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f === path.join(HERE, 'data.js') && existsSync(LOCAL)) f = LOCAL; if (!f.startsWith(HERE) || !existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': MIME[f.split('.').pop()] ?? 'application/octet-stream' }); s.end(readFileSync(f)); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); await lock();
-  const b = await chromium.launch({ args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] }).catch(e => stop(/Executable doesn't exist/.test(e.message) ? '描画用のブラウザがまだ。npx playwright install chromium を打つ' : e.message));
   return { b, base: `http://127.0.0.1:${srv.address().port}/cards/`, end: async () => { await b.close(); srv.close(); } };
 }
 async function open(B, id) {
@@ -43,9 +45,9 @@ async function sheet() {
   for (const id of ids.length ? ids : LIST.map(c => c.id)) try {
     const p = await open(B, id), D = await p.evaluate(() => window.DUR), at = opt.at ? opt.at.split(',').map(Number) : [.1, .5, 1.1, 2, 3.2, D - .04], t0 = Date.now(), fs = [];
     for (const [i, t] of at.entries()) { await draw(p, t); const f = `${OUT}/sheet/.${id}-${i}.jpg`; await p.screenshot({ path: f, type: 'jpeg', quality: 88 }); fs.push(f); }
-    const ms = (Date.now() - t0) / at.length;
+    const ms = (Date.now() - t0) / at.length, n = await p.evaluate(() => window.COUNT);
     execFileSync('ffmpeg', ['-y', '-v', 'error', ...fs.flatMap(f => ['-i', f]), '-filter_complex', fs.map((_, i) => `[${i}]scale=540:-1[a${i}]`).join(';') + ';' + (fs.length > 1 ? fs.map((_, i) => `[a${i}]`).join('') + `xstack=inputs=${fs.length}:layout=${fs.map((_, i) => `${(i % 3) * 548}_${Math.floor(i / 3) * 968}`).join('|')}:fill=gray` : '[a0]null'), '-frames:v', '1', `${OUT}/sheet/${id}.jpg`]);
-    fs.forEach(f => rmSync(f)); console.log(`${id} ${D}秒 1コマ${ms | 0}ms${p.err.length ? '  ✗ ' + p.err.slice(0, 4).join(' / ') : ''}  ${OUT}/sheet/${id}.jpg`); bad += p.err.length; await p.close();
+    fs.forEach(f => rmSync(f)); console.log(`${id} ${D}秒 1コマ${ms | 0}ms${n == null ? '' : `  描いた数 ${n}`}${p.err.length ? '  ✗ ' + p.err.slice(0, 4).join(' / ') : ''}  ${OUT}/sheet/${id}.jpg`); bad += p.err.length; await p.close();
   } catch (e) { bad++; console.log(`✗ ${id}: ${e.message}`); }
   await B.end(); process.exitCode = bad ? 1 : 0;
 }
@@ -57,7 +59,7 @@ async function video() {
     for (let f = 0, n = Math.round(D * FPS); f < n; f++) { await draw(p, f / FPS); if (!ff.stdin.write(await p.screenshot({ type: 'jpeg', quality: 95 }))) await new Promise(r => ff.stdin.once('drain', r)); }
     ff.stdin.end(); await new Promise((ok, ng) => ff.on('close', c => c ? ng(new Error('ffmpeg ' + c)) : ok())); console.log(`${no(id)}-${id} ${((Date.now() - T0) / 1000) | 0}s${p.err.length ? ' ✗ ' + p.err[0] : ''}`); await p.close();
   } catch (e) { console.log(`✗ ${id}: ${e.message}`); process.exitCode = 1; } };
-  await Promise.all(Array.from({ length: +(opt.jobs ?? 2) }, work)); await B.end();
+  await Promise.all(Array.from({ length: +(opt.jobs ?? 1) }, work)); await B.end();
 }
 const dur = f => +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString();
 function join() {
